@@ -1,0 +1,17 @@
+{
+    "name": "TARS.ProceduralAnimation.Samples",
+    "rootNamespace": "TARS.ProceduralAnimation.Samples",
+    "references": [
+        "TARS.ProceduralAnimation",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

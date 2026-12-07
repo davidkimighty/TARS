@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 697963c2fc5833b49b38c9a2c3ab29b2, type: 3}
+  m_Name: SoftBodySettings_Soft
+  m_EditorClassIdentifier: TARS.SoftBody::TARS.SoftBody.SoftBodySettings
+  Mass: 26
+  Frequency: 2.5
+  DampingRatio: 1
+  AngularDamping: 4
+  Stiffening: 5
+  MinVolume: 0.5
+  SleepSpeed: 0.03
+  SleepDelay: 0.5
+  Iterations: 8
+  ContactIterations: 12
+  ContactVelocityIterations: 4
+  Surface: {fileID: 0}

@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8be47d71727faac4da8979619c797582, type: 3}
+  m_Name: CharacterMotorSettings
+  m_EditorClassIdentifier: TARS.Upright::TARS.Upright.UprightMotorSettings
+  MaxSpeed: 5
+  Acceleration: 40
+  AirControl: 0.3
+  RunRide: 0.86
+  StepHeight: 0.5
+  StepReach: 0.15
+  StepClearance: 0.03
+  CrouchHeight: 0.6
+  CrouchSpeed: 0.5
+  FaceMovement: 1
+  TurnSpeed: 720
+  Lean: 0.5
+  MaxLean: 15
+  LeanTime: 0.1
+  JumpSpeed: 5
+  JumpCrouch: 0.5
+  CrouchTime: 0
+  JumpBuffer: 0.15
+  CoyoteTime: 0.1
+  JumpCut: 0.5

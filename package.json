@@ -2,7 +2,7 @@
   "name": "com.davidkimighty.tars",
   "version": "0.2.0",
   "displayName": "TARS",
-  "description": "Procedural leg locomotion system and active ragdoll system.",
+  "description": "Procedural leg locomotion, active ragdolls, physics characters and soft bodies.",
   "unity": "6000.5",
   "keywords": [
     "procedural animation",
@@ -21,18 +21,26 @@
     "url": "https://github.com/davidkimighty/TARS.git"
   },
   "dependencies": {
+    "com.unity.burst": "1.8.29",
+    "com.unity.mathematics": "1.3.3",
+    "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.physics": "1.0.0"
   },
   "samples": [
     {
-      "displayName": "Locomotion",
-      "description": "Human, dog and spider rigs in procedural, semi physics, hybrid physics and full physics versions. Requires Input System and URP.",
-      "path": "Samples~/Locomotion"
+      "displayName": "Procedural Animation",
+      "description": "Human, dog and spider procedural rigs. Requires Input System and URP.",
+      "path": "Samples~/ProceduralAnimation"
     },
     {
       "displayName": "Active Ragdoll",
       "description": "Bipedal and quadrupedal active ragdoll creatures. Requires URP.",
       "path": "Samples~/ActiveRagdoll"
+    },
+    {
+      "displayName": "Physics Playground",
+      "description": "One course for every character type. Drive a single rigidbody character over stairs, a tall step, ramps, a seesaw and a moving platform, crouch through a low tunnel, push crates and get knocked down by a spinning bar. Soft bodies drop and stand, topple and get up, hop, launch into a crate, and follow a route through a narrow gap and under a low ceiling. Every body walks on two procedural legs that turn into ragdolls when it loses balance, and carries two ragdoll arms. Press Tab to take control of any character. Requires Input System and URP.",
+      "path": "Samples~/PhysicsPlayground"
     }
   ]
 }

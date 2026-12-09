@@ -78,5 +78,11 @@ namespace TARS.Limbs
             for (int i = 0; i < _colliders.Length; i++)
                 Physics.IgnoreCollision(_colliders[i], collider);
         }
+
+        protected override void OnCarriedMassChanged()
+        {
+            _character.CarriedMass = CarriedMass;
+            _character.CarriedInertia = CarriedInertia;
+        }
     }
 }

@@ -1,7 +1,9 @@
 {
     "name": "TARS.ProceduralAnimation",
     "rootNamespace": "TARS.ProceduralAnimation",
-    "references": [],
+    "references": [
+        "Unity.Burst"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

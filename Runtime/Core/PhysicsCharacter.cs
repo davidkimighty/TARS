@@ -37,6 +37,11 @@ namespace TARS.Core
         private float _standingHeight;
         private float _heightScale = 1f;
         private float _strength = 1f;
+        private float _support = 1f;
+        private float _carriedMass;
+        private Vector3 _carriedInertia;
+        private bool _carriesInertia;
+        private float _massScale = 1f;
         private float _rideScale = 1f;
         private float _rideRaise;
         private float _angleError;
@@ -65,6 +70,7 @@ namespace TARS.Core
         public float HeightScale => _heightScale;
         public float RideScale => _rideScale;
         public float RideTarget => _footDepth + Mathf.Max(_settings.RideHeight * _rideScale, _rideRaise);
+        public float MassScale => _massScale;
         internal int RegistryIndex { get; set; } = -1;
         internal int ProbeBatch { get; set; }
         internal int ProbeSlot { get; set; }
@@ -78,6 +84,43 @@ namespace TARS.Core
                 value = Mathf.Clamp01(value);
                 if (value == _strength) return;
                 _strength = value;
+                Wake();
+            }
+        }
+
+        public float Support
+        {
+            get => _support;
+            set
+            {
+                value = Mathf.Clamp01(value);
+                if (value == _support) return;
+                _support = value;
+                Wake();
+            }
+        }
+
+        public float CarriedMass
+        {
+            get => _carriedMass;
+            set
+            {
+                value = Mathf.Max(0f, value);
+                if (value == _carriedMass) return;
+                _carriedMass = value;
+                Wake();
+            }
+        }
+
+        public Vector3 CarriedInertia
+        {
+            get => _carriedInertia;
+            set
+            {
+                value = Vector3.Max(Vector3.zero, value);
+                if (value == _carriedInertia) return;
+                _carriedInertia = value;
+                _carriesInertia = value != Vector3.zero;
                 Wake();
             }
         }
@@ -134,6 +177,7 @@ namespace TARS.Core
             _gravity = ReadGravity(SimulationLoop.Gravity);
             if (_gravityOverride.HasValue)
                 _rigidbody.AddForce(_gravity.Gravity, ForceMode.Acceleration);
+            _massScale = _carriedMass > 0f ? 1f + _carriedMass / _rigidbody.mass : 1f;
             Probe();
             _lean = Vector3.zero;
             _facing = Vector3.zero;
@@ -313,7 +357,7 @@ namespace TARS.Core
         {
             float speed = Vector3.Dot(_rigidbody.linearVelocity - _ground.Velocity, _ground.Normal) / Vector3.Dot(_ground.Normal, _gravity.Up);
             float spring = PhysicsSpring.Acceleration(RideTarget - _ground.Distance, speed, _settings.RideFrequency, _settings.RideDampingRatio, deltaTime);
-            float acceleration = Mathf.Clamp(spring + weight, 0f, _settings.MaxSupport * weight) * _strength;
+            float acceleration = Mathf.Clamp(spring + weight, 0f, _settings.MaxSupport * weight) * _strength * _support * _massScale;
             if (acceleration <= 0f) return;
             _rigidbody.AddForce(_gravity.Up * acceleration, ForceMode.Acceleration);
             Rigidbody ground = _ground.Body;
@@ -338,7 +382,10 @@ namespace TARS.Core
             if (grounded)
                 angularVelocity -= _gravity.Up * Vector3.Dot(_ground.AngularVelocity, _gravity.Up);
             Vector3 acceleration = PhysicsSpring.Acceleration(error, angularVelocity, _settings.Frequency, _settings.DampingRatio, deltaTime);
-            _rigidbody.AddTorque(Vector3.ClampMagnitude(acceleration, _settings.MaxAngularAcceleration) * strength, ForceMode.Acceleration);
+            Vector3 turn = Vector3.ClampMagnitude(acceleration, _settings.MaxAngularAcceleration) * strength;
+            _rigidbody.AddTorque(turn, ForceMode.Acceleration);
+            if (_carriesInertia)
+                _rigidbody.AddTorque(rotation * Vector3.Scale(_carriedInertia, Quaternion.Inverse(rotation) * turn));
         }
 
         private void ReportGround(bool grounded)

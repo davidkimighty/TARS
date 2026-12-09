@@ -104,7 +104,7 @@ namespace TARS.Core
             float rise = Vector3.Dot(rigidbody.linearVelocity - ground.Velocity, up);
             JumpEvent jump = _jump.Step(ground.IsWalkable, character.Strength >= MinJumpStrength, rise, _settings.JumpBuffer, _settings.CoyoteTime, _settings.CrouchTime, deltaTime);
             if (jump == JumpEvent.Cut)
-                rigidbody.AddForce(up * (-rise * (1f - _settings.JumpCut)), ForceMode.VelocityChange);
+                rigidbody.AddForce(up * (-rise * (1f - _settings.JumpCut) * character.MassScale), ForceMode.VelocityChange);
             else if (jump == JumpEvent.Launch)
                 Launch(character, up, rise);
             if (_jump.IsCrouching)
@@ -117,7 +117,7 @@ namespace TARS.Core
         {
             Rigidbody rigidbody = character.Rigidbody;
             GroundInfo ground = character.Ground;
-            Vector3 change = up * Mathf.Max(0f, _settings.JumpSpeed - rise);
+            Vector3 change = up * (Mathf.Max(0f, _settings.JumpSpeed - rise) * character.MassScale);
             rigidbody.AddForce(change, ForceMode.VelocityChange);
             if (ground.Body != null && !ground.Body.isKinematic)
                 ground.Body.AddForceAtPosition(change * -rigidbody.mass, ground.Point, ForceMode.Impulse);
@@ -155,9 +155,10 @@ namespace TARS.Core
                 character.LimitRide(Mathf.Lerp(1f, _settings.RunRide, Mathf.Sqrt(Mathf.InverseLerp(0f, _settings.MaxSpeed, velocity.magnitude))));
             if (change.sqrMagnitude >= MinChangeSqr)
             {
-                rigidbody.AddForce(change, ForceMode.VelocityChange);
+                Vector3 push = change * character.MassScale;
+                rigidbody.AddForce(push, ForceMode.VelocityChange);
                 if (grounded && ground.Body != null && !ground.Body.isKinematic)
-                    ground.Body.AddForceAtPosition(change * -rigidbody.mass, ground.Point, ForceMode.Impulse);
+                    ground.Body.AddForceAtPosition(push * -rigidbody.mass, ground.Point, ForceMode.Impulse);
             }
             _lean.Update(grounded ? change / deltaTime : Vector3.zero, up, character.Gravity.Strength, _settings.Lean, _settings.MaxLean, _settings.LeanTime, deltaTime);
             character.AddLean(_lean.Value);

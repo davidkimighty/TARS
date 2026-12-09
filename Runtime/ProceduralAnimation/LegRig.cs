@@ -41,6 +41,7 @@ namespace TARS.ProceduralAnimation
         [SerializeField, Min(0f)] private float _velocityLag = 0.16f;
         [SerializeField] private bool _manualUpdate;
         [SerializeField, Min(1)] private int _planInterval = 1;
+        [SerializeField] private bool _batchProbes = true;
         [SerializeField] private bool _limitStanceToReach;
 
         private readonly GroundProbe _probe = new GroundProbe();
@@ -78,6 +79,9 @@ namespace TARS.ProceduralAnimation
         private bool _refreshTargets = true;
         private int _planFrame;
         private float _planTime;
+        private bool _planning;
+        private bool _deferred;
+        private float _deferredDelta;
 
         public float Phase => _clock.Phase;
         public int GaitIndex => _clock.Gait;
@@ -107,6 +111,7 @@ namespace TARS.ProceduralAnimation
         public bool ManualUpdate { get => _manualUpdate; set => _manualUpdate = value; }
         public GroundQuery GroundQuery { get => _groundQuery; set => _groundQuery = value; }
         public int PlanInterval { get => _planInterval; set => _planInterval = Mathf.Max(1, value); }
+        public bool BatchProbes { get => _batchProbes; set => _batchProbes = value; }
         public bool LimitStanceToReach { get => _limitStanceToReach; set => _limitStanceToReach = value; }
         public bool IsResting => _resting;
         internal int LoopIndex { get; set; } = -1;
@@ -137,6 +142,7 @@ namespace TARS.ProceduralAnimation
 
         private void OnDisable()
         {
+            _deferred = false;
             LegRigLoop.Remove(this);
             ReleaseOutput();
         }
@@ -224,15 +230,8 @@ namespace TARS.ProceduralAnimation
 
         public void Tick(float deltaTime)
         {
-            if (deltaTime <= 0f || _states == null || _culled) return;
-            if (_resting)
-            {
-                if (IsCalm() && !HasGravityChanged() && IsStill()) return;
-                Wake();
-            }
-            if (Plan(deltaTime))
-                Pose(deltaTime);
-            TrackRest(deltaTime);
+            if (BeginTick(deltaTime))
+                FinishTick(deltaTime);
         }
 
         public Vector3 SwingContact(int index, float anticipationStart, out float weight)
@@ -259,27 +258,39 @@ namespace TARS.ProceduralAnimation
 
         internal void Run(LegRigStage stage, float deltaTime, float unscaledDeltaTime)
         {
-            switch (stage)
+            if (stage == LegRigStage.PhysicsSample)
             {
-                case LegRigStage.PhysicsSample:
-                    if (!_resting && !_culled)
-                        _motion.Step(transform.position, transform.rotation);
-                    break;
-                case LegRigStage.FixedTick:
-                    if (_output != null && !_manualUpdate && _animator.updateMode == AnimatorUpdateMode.Fixed)
-                        Tick(deltaTime);
-                    break;
-                case LegRigStage.AnimationTick:
-                    if (_output != null && !_manualUpdate && _animator.updateMode != AnimatorUpdateMode.Fixed)
-                        Tick(_animator.updateMode == AnimatorUpdateMode.UnscaledTime ? unscaledDeltaTime : deltaTime);
-                    break;
-                case LegRigStage.LateTick:
-                    if (_output == null && !_manualUpdate)
-                        Tick(deltaTime);
-                    else if (_output != null && !_resting && !_culled && _animator.isActiveAndEnabled)
-                        _output.ReadBack();
-                    break;
+                if (!_resting && !_culled)
+                    _motion.Step(transform.position, transform.rotation);
             }
+            else if (Ticks(stage, deltaTime, unscaledDeltaTime, out float tickDelta))
+            {
+                Tick(tickDelta);
+            }
+            else if (stage == LegRigStage.LateTick && _output != null && !_resting && !_culled && _animator.isActiveAndEnabled)
+            {
+                _output.ReadBack();
+            }
+        }
+
+        internal void Begin(LegRigStage stage, float deltaTime, float unscaledDeltaTime)
+        {
+            _deferred = false;
+            if (!_batchProbes || !Ticks(stage, deltaTime, unscaledDeltaTime, out _deferredDelta))
+            {
+                Run(stage, deltaTime, unscaledDeltaTime);
+                return;
+            }
+            _deferred = BeginTick(_deferredDelta);
+            if (_deferred && _planning && _probe.CanPrefetch)
+                PrefetchProbes(_deferredDelta);
+        }
+
+        internal void Finish()
+        {
+            if (!_deferred) return;
+            _deferred = false;
+            FinishTick(_deferredDelta);
         }
 
         private static void CopyRest(in LegState from, ref LegState to)
@@ -301,7 +312,93 @@ namespace TARS.ProceduralAnimation
             return (legPhase - dutyFactor) / (1f - dutyFactor);
         }
 
-        private bool Plan(float deltaTime)
+        private bool Ticks(LegRigStage stage, float deltaTime, float unscaledDeltaTime, out float tickDelta)
+        {
+            tickDelta = deltaTime;
+            if (_manualUpdate) return false;
+            if (stage == LegRigStage.LateTick)
+                return _output == null;
+            if (_output == null) return false;
+            AnimatorUpdateMode mode = _animator.updateMode;
+            if (stage == LegRigStage.FixedTick)
+                return mode == AnimatorUpdateMode.Fixed;
+            if (stage != LegRigStage.AnimationTick || mode == AnimatorUpdateMode.Fixed) return false;
+            if (mode == AnimatorUpdateMode.UnscaledTime)
+                tickDelta = unscaledDeltaTime;
+            return true;
+        }
+
+        private bool BeginTick(float deltaTime)
+        {
+            _planning = false;
+            if (deltaTime <= 0f || _states == null || _culled) return false;
+            if (_resting)
+            {
+                if (IsCalm() && !HasGravityChanged() && IsStill()) return false;
+                Wake();
+            }
+            _planning = BeginPlan(deltaTime);
+            return true;
+        }
+
+        private void FinishTick(float deltaTime)
+        {
+            if (_planning)
+            {
+                FinishPlan(deltaTime);
+                Pose(deltaTime);
+            }
+            TrackRest(deltaTime);
+        }
+
+        private void PrefetchProbes(float deltaTime)
+        {
+            _probe.ClearPrefetch();
+            for (int i = 0; i < _legs.Length; i++)
+            {
+                ref readonly LegState state = ref _states[i];
+                LegTiming(state, out float legPhase, out float dutyFactor, out float touchdownTime, out float landingTime);
+                if (state.IsFree || state.IsSwinging && _plantedCount == 0 && !state.TargetInReach)
+                {
+                    if (!_refreshTargets) continue;
+                    bool rejoin = WantsRejoin(legPhase, dutyFactor);
+                    _planner.Prefetch(_legs[i], state, rejoin ? touchdownTime : 0f, rejoin ? landingTime : 0f, _planTime);
+                }
+                else if (state.IsSwinging)
+                {
+                    if (_refreshTargets && (legPhase >= dutyFactor || !state.WasInSwingWindow))
+                        _planner.Prefetch(_legs[i], state, touchdownTime, landingTime, _planTime);
+                }
+                else if (WantsLiftOff(state, legPhase, dutyFactor, state.StanceTime + deltaTime))
+                {
+                    _planner.Prefetch(_legs[i], state, touchdownTime, landingTime, 0f);
+                }
+            }
+        }
+
+        private void LegTiming(in LegState state, out float legPhase, out float dutyFactor, out float touchdownTime, out float landingTime)
+        {
+            float cycleDuration = _clock.CycleDuration;
+            legPhase = _clock.LegPhase(state.PhaseOffset);
+            dutyFactor = !state.IsSwinging || legPhase < state.PreviousLegPhase ? _clock.DutyFactor : state.DutyFactor;
+            touchdownTime = (1f - legPhase) * cycleDuration;
+            landingTime = _clock.LandingLead(dutyFactor) * cycleDuration;
+        }
+
+        private bool WantsLiftOff(in LegState state, float legPhase, float dutyFactor, float stanceTime)
+        {
+            bool settled = stanceTime >= _gait.MinStance * dutyFactor * _clock.CycleDuration;
+            bool canLiftOff = settled && (!state.WasInSwingWindow || SwingShare(legPhase, dutyFactor) <= _gait.LateLiftOff);
+            bool pushOff = state.ReachExhausted && (state.Overstretched || settled && (_plantedCount > 1 || dutyFactor < _clock.FootfallInterval));
+            return legPhase >= dutyFactor && canLiftOff || pushOff;
+        }
+
+        private bool WantsRejoin(float legPhase, float dutyFactor)
+        {
+            return _plantedCount > 0 && legPhase >= dutyFactor && SwingShare(legPhase, dutyFactor) <= _gait.LateLiftOff;
+        }
+
+        private bool BeginPlan(float deltaTime)
         {
             _output?.Clear();
             CacheFrame();
@@ -329,13 +426,17 @@ namespace TARS.ProceduralAnimation
                 if (!_states[i].IsSwinging && !_states[i].IsFree)
                     _plantedCount++;
             }
+            return true;
+        }
+
+        private void FinishPlan(float deltaTime)
+        {
             for (int i = 0; i < _legs.Length; i++)
                 UpdateLeg(i, _legs[i], ref _states[i], deltaTime);
             if (_refreshTargets)
                 _planTime = 0f;
             UpdateSupport();
             UpdateSurfaceUp(deltaTime);
-            return true;
         }
 
         private void Pose(float deltaTime)
@@ -609,14 +710,11 @@ namespace TARS.ProceduralAnimation
 
         private void UpdateLeg(int index, Leg leg, ref LegState state, float deltaTime)
         {
-            float legPhase = _clock.LegPhase(state.PhaseOffset);
-            if (!state.IsSwinging || legPhase < state.PreviousLegPhase)
-                state.DutyFactor = _clock.DutyFactor;
+            LegTiming(state, out float legPhase, out float dutyFactor, out float touchdownTime, out float landingTime);
+            state.DutyFactor = dutyFactor;
             state.PreviousLegPhase = legPhase;
             float cycleDuration = _clock.CycleDuration;
-            float touchdownTime = (1f - legPhase) * cycleDuration;
-            float landingTime = _clock.LandingLead(state.DutyFactor) * cycleDuration;
-            bool inSwingWindow = legPhase >= state.DutyFactor;
+            bool inSwingWindow = legPhase >= dutyFactor;
             if (state.IsSwinging && _plantedCount == 0 && !state.TargetInReach)
                 Release(ref state);
             if (state.IsFree)
@@ -627,10 +725,7 @@ namespace TARS.ProceduralAnimation
             }
             if (!state.IsSwinging)
                 state.StanceTime += deltaTime;
-            bool settled = state.StanceTime >= _gait.MinStance * state.DutyFactor * cycleDuration;
-            bool canLiftOff = settled && (!state.WasInSwingWindow || SwingShare(legPhase, state.DutyFactor) <= _gait.LateLiftOff);
-            bool pushOff = state.ReachExhausted && (state.Overstretched || settled && (_plantedCount > 1 || state.DutyFactor < _clock.FootfallInterval));
-            if (!state.IsSwinging && (inSwingWindow && canLiftOff || pushOff))
+            if (!state.IsSwinging && WantsLiftOff(state, legPhase, dutyFactor, state.StanceTime))
                 TryLiftOff(index, leg, ref state, legPhase, touchdownTime, landingTime);
             else if (!inSwingWindow && state.WasInSwingWindow && state.IsSwinging)
                 Land(index, leg, ref state);
@@ -732,7 +827,7 @@ namespace TARS.ProceduralAnimation
 
         private void Hang(int index, Leg leg, ref LegState state, float legPhase, float touchdownTime, float landingTime, float deltaTime)
         {
-            bool rejoin = _plantedCount > 0 && legPhase >= state.DutyFactor && SwingShare(legPhase, state.DutyFactor) <= _gait.LateLiftOff;
+            bool rejoin = WantsRejoin(legPhase, state.DutyFactor);
             if (_refreshTargets)
                 _planner.UpdateTarget(leg, ref state, rejoin ? touchdownTime : 0f, rejoin ? landingTime : 0f, _planTime);
             state.SwingProgress = 0f;

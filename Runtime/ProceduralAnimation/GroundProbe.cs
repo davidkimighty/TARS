@@ -20,7 +20,17 @@ namespace TARS.ProceduralAnimation
 
     internal sealed class GroundProbe
     {
+        private struct Prefetched
+        {
+            public Vector3 Origin;
+            public Vector3 Direction;
+            public float Radius;
+            public float Distance;
+            public int Slot;
+        }
+
         private const int HitCapacity = 8;
+        private const int PrefetchCapacity = 16;
         private const int SearchRings = 2;
         private const int SearchDirections = 6;
         private const float MinRetreatSqr = 1e-6f;
@@ -28,6 +38,9 @@ namespace TARS.ProceduralAnimation
 
         private readonly HashSet<EntityId> _ownColliders = new HashSet<EntityId>();
         private RaycastHit[] _hits = new RaycastHit[HitCapacity];
+        private Prefetched[] _prefetched = new Prefetched[PrefetchCapacity];
+        private int _prefetchCount;
+        private int _prefetchBatch;
         private LayerMask _mask;
         private float _height;
         private float _depth;
@@ -36,6 +49,7 @@ namespace TARS.ProceduralAnimation
         private bool _climb;
 
         public GroundQuery Source { get; set; }
+        public bool CanPrefetch => Source == null && _radius > 0f;
 
         public void Configure(LayerMask mask, float height, float depth, float radius, float maxSlope, bool climb)
         {
@@ -82,12 +96,22 @@ namespace TARS.ProceduralAnimation
             return found;
         }
 
+        public void ClearPrefetch()
+        {
+            _prefetchCount = 0;
+        }
+
+        public void Prefetch(in FootholdQuery query)
+        {
+            if (_climb && Aim(query.Hip, query.Home, out Vector3 direction, out float length))
+                Submit(query.Hip, direction, _radius * query.Scale, length);
+            ProbeCast(query.Home, query.Up, query.Scale, out Vector3 origin, out float radius, out float distance);
+            Submit(origin, -query.Up, radius, distance);
+        }
+
         public bool Probe(Vector3 position, Vector3 up, float scale, out Vector3 point, out Vector3 normal, out Collider surface, out bool valid)
         {
-            float lift = _height * scale;
-            float radius = _radius * scale;
-            float distance = lift + _depth * scale;
-            Vector3 origin = position + up * lift;
+            ProbeCast(position, up, scale, out Vector3 origin, out float radius, out float distance);
             GroundHit hit;
             bool found;
             if (Source != null)
@@ -184,14 +208,54 @@ namespace TARS.ProceduralAnimation
             return found;
         }
 
-        private bool CastBetween(Vector3 from, Vector3 to, float radius, out GroundHit hit)
+        private static bool Aim(Vector3 from, Vector3 to, out Vector3 direction, out float distance)
         {
-            Vector3 path = to - from;
-            float distance = path.magnitude;
-            hit = default;
+            direction = to - from;
+            distance = direction.magnitude;
             if (distance * distance < MinDirectionSqr)
                 return false;
-            return Sweep(from, path / distance, radius, distance, out hit);
+            direction /= distance;
+            return true;
+        }
+
+        private void ProbeCast(Vector3 position, Vector3 up, float scale, out Vector3 origin, out float radius, out float distance)
+        {
+            float lift = _height * scale;
+            radius = _radius * scale;
+            distance = lift + _depth * scale;
+            origin = position + up * lift;
+        }
+
+        private void Submit(Vector3 origin, Vector3 direction, float radius, float distance)
+        {
+            if (_prefetchCount == _prefetched.Length)
+                Array.Resize(ref _prefetched, _prefetchCount * 2);
+            _prefetchBatch = LegProbes.Batch;
+            ref Prefetched entry = ref _prefetched[_prefetchCount++];
+            entry.Origin = origin;
+            entry.Direction = direction;
+            entry.Radius = radius;
+            entry.Distance = distance;
+            entry.Slot = LegProbes.Submit(origin, direction, radius, distance, _mask);
+        }
+
+        private bool TryReadPrefetch(Vector3 origin, Vector3 direction, float radius, float distance, out int count)
+        {
+            count = 0;
+            if (_prefetchCount == 0 || !LegProbes.Has(_prefetchBatch)) return false;
+            for (int i = 0; i < _prefetchCount; i++)
+            {
+                ref readonly Prefetched entry = ref _prefetched[i];
+                if (entry.Radius == radius && entry.Distance == distance && entry.Origin == origin && entry.Direction == direction)
+                    return LegProbes.TryRead(entry.Slot, _hits, out count);
+            }
+            return false;
+        }
+
+        private bool CastBetween(Vector3 from, Vector3 to, float radius, out GroundHit hit)
+        {
+            hit = default;
+            return Aim(from, to, out Vector3 direction, out float distance) && Sweep(from, direction, radius, distance, out hit);
         }
 
         private void FitFootPlane(in FootholdQuery query, Vector3 heel, ref Vector3 normal, ref bool valid)
@@ -256,11 +320,14 @@ namespace TARS.ProceduralAnimation
 
         private int CastNearest(Vector3 origin, Vector3 direction, float radius, float distance, out bool blocked)
         {
-            int count = Cast(origin, direction, radius, distance);
-            while (count == _hits.Length)
+            if (!TryReadPrefetch(origin, direction, radius, distance, out int count))
             {
-                _hits = new RaycastHit[_hits.Length * 2];
                 count = Cast(origin, direction, radius, distance);
+                while (count == _hits.Length)
+                {
+                    _hits = new RaycastHit[_hits.Length * 2];
+                    count = Cast(origin, direction, radius, distance);
+                }
             }
             return Nearest(_hits.AsSpan(0, count), radius, out blocked);
         }

@@ -43,29 +43,11 @@ namespace TARS.ProceduralAnimation
         public void UpdateTarget(Leg leg, ref LegState state, float touchdownTime, float landingTime, float deltaTime)
         {
             Vector3 up = _frame.Up;
-            _motion.Predict(_frame.Position, up, touchdownTime, out Vector3 position, out Vector3 velocity);
-            Quaternion predictedTurn = Quaternion.AngleAxis(_motion.AngularVelocity.magnitude * (touchdownTime + landingTime) * Mathf.Rad2Deg, _motion.AngularVelocity);
-            Vector3 body = position + velocity * landingTime;
-            Quaternion bodyRotation = predictedTurn * _frame.Rotation;
-            Vector3 home = body + bodyRotation * state.RestFootLocal;
-            if (deltaTime > 0f)
-                home = Vector3.SmoothDamp(state.Placement, home, ref state.PlacementVelocity, _gait.SwingSmoothing * _clock.PendulumTime, Mathf.Infinity, deltaTime);
-            else
-                state.PlacementVelocity = Vector3.zero;
+            Vector3 home = Home(state.Placement, state.RestFootLocal, touchdownTime, landingTime, deltaTime, ref state.PlacementVelocity, out Vector3 position, out Vector3 body, out Quaternion bodyRotation);
             state.Placement = home;
             state.ProbeOrigin = home + up * (_probeHeight * state.HipHeight);
-            Vector3 forward = bodyRotation * state.RestForwardLocal;
-            FootholdQuery query;
-            query.Home = home;
-            query.Rest = _frame.ToWorldPoint(state.RestFootLocal);
-            query.Up = up;
-            query.Forward = forward;
-            query.FootLength = leg.HasFoot && leg.Foot.Oriented ? leg.Foot.Length : 0f;
-            query.Lift = leg.TipHeight;
-            query.Hip = body + bodyRotation * state.RestUpperLocal;
-            query.Reach = state.MaxReach * _gait.Overreach;
-            query.Search = _footholdSearch * state.HipHeight;
-            query.Scale = state.HipHeight;
+            FootholdQuery query = Query(leg, state, home, body, bodyRotation);
+            Vector3 forward = query.Forward;
             state.TargetOnGround = _probe.Place(query, ref state.FootholdOffset, out Vector3 point, out Vector3 normal, out Collider surface);
             Vector3 hip = position + up * (Vector3.Dot(_motion.Velocity, up) * touchdownTime) + bodyRotation * state.RestUpperLocal;
             if (state.TargetOnGround && _limitReach)
@@ -75,6 +57,13 @@ namespace TARS.ProceduralAnimation
             state.TargetPosition = state.TargetOnGround ? point + normal * leg.TipHeight : home;
             state.TargetInReach = state.TargetOnGround && (!_limitReach || (state.TargetPosition - hip).sqrMagnitude <= reach * reach);
             state.TargetRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal);
+        }
+
+        public void Prefetch(Leg leg, in LegState state, float touchdownTime, float landingTime, float deltaTime)
+        {
+            Vector3 placementVelocity = state.PlacementVelocity;
+            Vector3 home = Home(state.Placement, state.RestFootLocal, touchdownTime, landingTime, deltaTime, ref placementVelocity, out _, out Vector3 body, out Quaternion bodyRotation);
+            _probe.Prefetch(Query(leg, state, home, body, bodyRotation));
         }
 
         public void BeginSwing(Leg leg, ref LegState state)
@@ -104,6 +93,35 @@ namespace TARS.ProceduralAnimation
             if (stepDistance > KickMinStep)
                 lift += (up - step / stepDistance) * (_style.Kick(_clock.SpeedBlend) * state.HipHeight * stepScale * KickShape(t));
             return travel;
+        }
+
+        private Vector3 Home(Vector3 placement, Vector3 restFootLocal, float touchdownTime, float landingTime, float deltaTime, ref Vector3 placementVelocity, out Vector3 position, out Vector3 body, out Quaternion bodyRotation)
+        {
+            _motion.Predict(_frame.Position, _frame.Up, touchdownTime, out position, out Vector3 velocity);
+            Quaternion predictedTurn = Quaternion.AngleAxis(_motion.AngularVelocity.magnitude * (touchdownTime + landingTime) * Mathf.Rad2Deg, _motion.AngularVelocity);
+            body = position + velocity * landingTime;
+            bodyRotation = predictedTurn * _frame.Rotation;
+            Vector3 home = body + bodyRotation * restFootLocal;
+            if (deltaTime > 0f)
+                return Vector3.SmoothDamp(placement, home, ref placementVelocity, _gait.SwingSmoothing * _clock.PendulumTime, Mathf.Infinity, deltaTime);
+            placementVelocity = Vector3.zero;
+            return home;
+        }
+
+        private FootholdQuery Query(Leg leg, in LegState state, Vector3 home, Vector3 body, Quaternion bodyRotation)
+        {
+            FootholdQuery query;
+            query.Home = home;
+            query.Rest = _frame.ToWorldPoint(state.RestFootLocal);
+            query.Up = _frame.Up;
+            query.Forward = bodyRotation * state.RestForwardLocal;
+            query.FootLength = leg.HasFoot && leg.Foot.Oriented ? leg.Foot.Length : 0f;
+            query.Lift = leg.TipHeight;
+            query.Hip = body + bodyRotation * state.RestUpperLocal;
+            query.Reach = state.MaxReach * _gait.Overreach;
+            query.Search = _footholdSearch * state.HipHeight;
+            query.Scale = state.HipHeight;
+            return query;
         }
 
         private void PullIn(Leg leg, in LegState state, Vector3 hip, ref Vector3 point, ref Vector3 normal, ref Collider surface)

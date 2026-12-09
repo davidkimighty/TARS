@@ -32,6 +32,8 @@ namespace TARS.ProceduralAnimation
         {
         }
 
+        private const int BatchThreshold = 8;
+
         private static readonly List<LegRig> _rigs = new List<LegRig>();
         private static bool _running;
         private static bool _hasGaps;
@@ -61,6 +63,8 @@ namespace TARS.ProceduralAnimation
                 _rigs[index].LoopIndex = index;
             }
             _rigs.RemoveAt(last);
+            if (last == 0)
+                LegProbes.Dispose();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -69,6 +73,7 @@ namespace TARS.ProceduralAnimation
             _rigs.Clear();
             _running = false;
             _hasGaps = false;
+            LegProbes.Dispose();
             PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
             Insert(ref loop, typeof(FixedUpdate), typeof(FixedUpdate.ScriptRunDelayedFixedFrameRate), true, typeof(PhysicsSampleSystem), SamplePhysics);
             Insert(ref loop, typeof(FixedUpdate), typeof(FixedUpdate.ScriptRunBehaviourFixedUpdate), true, typeof(FixedTickSystem), TickFixed);
@@ -114,20 +119,28 @@ namespace TARS.ProceduralAnimation
 
         private static void Run(LegRigStage stage, float deltaTime, float unscaledDeltaTime)
         {
+            bool batched = stage != LegRigStage.PhysicsSample && _rigs.Count >= BatchThreshold;
             _running = true;
+            if (batched)
+                LegProbes.Begin();
             for (int i = 0; i < _rigs.Count; i++)
             {
                 LegRig rig = _rigs[i];
                 if (rig is null) continue;
                 try
                 {
-                    rig.Run(stage, deltaTime, unscaledDeltaTime);
+                    if (batched)
+                        rig.Begin(stage, deltaTime, unscaledDeltaTime);
+                    else
+                        rig.Run(stage, deltaTime, unscaledDeltaTime);
                 }
                 catch (Exception exception)
                 {
                     Debug.LogException(exception, rig);
                 }
             }
+            if (batched)
+                Finish();
             _running = false;
             if (!_hasGaps) return;
             _hasGaps = false;
@@ -140,6 +153,27 @@ namespace TARS.ProceduralAnimation
                 _rigs[kept++] = rig;
             }
             _rigs.RemoveRange(kept, _rigs.Count - kept);
+            if (kept == 0)
+                LegProbes.Dispose();
+        }
+
+        private static void Finish()
+        {
+            LegProbes.Execute();
+            for (int i = 0; i < _rigs.Count; i++)
+            {
+                LegRig rig = _rigs[i];
+                if (rig is null) continue;
+                try
+                {
+                    rig.Finish();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, rig);
+                }
+            }
+            LegProbes.End();
         }
     }
 }

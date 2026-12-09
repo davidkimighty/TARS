@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9a81ccaebe6ffb94fa0147bf0e723b50, type: 3}
+  m_Name: CornGait
+  m_EditorClassIdentifier: Assembly-CSharp::TARS.Locomotion.GaitSettings
+  Gaits:
+  - Speed: 0.03
+    Stride: 0.5
+    Duty: 0.7
+    Pattern:
+      SideLag: 0.5
+      SegmentLag: 0.5
+  - Speed: 0.4
+    Stride: 0.9
+    Duty: 0.55
+    Pattern:
+      SideLag: 0.5
+      SegmentLag: 0.5
+  - Speed: 2
+    Stride: 1.6
+    Duty: 0.32
+    Pattern:
+      SideLag: 0.5
+      SegmentLag: 0.5
+  ShiftPattern: 0
+  GaitHysteresis: 0.1
+  SettleDistance: 0.05
+  SwingSmoothing: 0.3
+  SettleAngle: 10
+  WaitPoint: 0.4
+  LateLiftOff: 0.5
+  LandingShare: 0.4
+  MaxLandingLead: 0.25
+  MinSupport: 3
+  SupportMargin: 0.02
+  MaxSupportDuty: 0.95
+  FlightPushOff: 0.8
+  Overreach: 1.05
+  MaxOverreach: 1.2
+  PlantReach: 0.98
+  MinStance: 0.5
+  MinCycle: 1.2
+  FreeSmoothing: 0.3
+  PatternShiftRate: 0.5

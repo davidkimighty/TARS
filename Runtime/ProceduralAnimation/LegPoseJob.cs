@@ -1,4 +1,5 @@
 using System;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
@@ -32,6 +33,7 @@ namespace TARS.ProceduralAnimation
         public float Weight;
     }
 
+    [BurstCompile]
     internal struct LegPoseJob : IAnimationJob
     {
         [ReadOnly] public NativeArray<TransformStreamHandle> Bones;

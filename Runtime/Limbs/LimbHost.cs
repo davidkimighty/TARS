@@ -14,7 +14,12 @@ namespace TARS.Limbs
 
         private readonly List<Collider> _limbColliders = new List<Collider>();
         private readonly List<Rigidbody> _limbBodies = new List<Rigidbody>();
+        private readonly List<ILimbPart> _parts = new List<ILimbPart>();
+        private Vector3 _carriedInertia;
+        private float _carriedMass;
 
+        public float CarriedMass => _carriedMass;
+        public Vector3 CarriedInertia => _carriedInertia;
         public abstract Rigidbody Body { get; }
         public abstract ReadOnlySpan<Collider> Colliders { get; }
         public abstract bool IsBalanced { get; }
@@ -54,7 +59,58 @@ namespace TARS.Limbs
             Hit?.Invoke(impulse.magnitude / mass);
         }
 
+        public void ReportContact(Vector3 impulse)
+        {
+            Hit?.Invoke(impulse.magnitude / Mass);
+        }
+
+        internal void Add(ILimbPart part)
+        {
+            _parts.Add(part);
+        }
+
+        internal void Remove(ILimbPart part)
+        {
+            _parts.Remove(part);
+        }
+
+        internal LimbParent ParentFor(ILimbPart part, Transform bone)
+        {
+            Transform root = Body.transform;
+            for (Transform ancestor = bone.parent; ancestor != null && ancestor != root; ancestor = ancestor.parent)
+            {
+                for (int i = 0; i < _parts.Count; i++)
+                {
+                    ILimbPart other = _parts[i];
+                    if (other == part) continue;
+                    LimbChain chain = other.ChainFor(ancestor, out int index);
+                    if (chain != null) return new LimbParent { Part = other, Chain = chain, Body = chain.Bodies[index], Frame = ancestor, Index = index };
+                }
+            }
+            return new LimbParent { Body = Body, Frame = root };
+        }
+
+        internal void Reattach(ILimbPart part)
+        {
+            for (int i = 0; i < _parts.Count; i++)
+            {
+                if (_parts[i] != part)
+                    _parts[i].Reattach(part);
+            }
+        }
+
+        internal void Carry(float mass, Vector3 inertia)
+        {
+            _carriedMass = Mathf.Max(0f, _carriedMass + mass);
+            _carriedInertia = Vector3.Max(Vector3.zero, _carriedInertia + inertia);
+            OnCarriedMassChanged();
+        }
+
         protected abstract void Ignore(Collider collider, bool collideWithBody);
+
+        protected virtual void OnCarriedMassChanged()
+        {
+        }
 
         protected void Relocate(Relocation relocation)
         {

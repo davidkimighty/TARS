@@ -1,7 +1,10 @@
 {
-    "name": "TARS.ActiveRagdoll",
-    "rootNamespace": "TARS.ActiveRagdoll",
-    "references": [],
+    "name": "TARS.ActiveRagdoll.Samples",
+    "rootNamespace": "TARS.ActiveRagdoll.Samples",
+    "references": [
+        "TARS.Core",
+        "TARS.Limbs"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

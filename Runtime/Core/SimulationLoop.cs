@@ -11,7 +11,8 @@ namespace TARS.Core
         Steer,
         Body,
         Host,
-        Limb
+        Limb,
+        Rope
     }
 
     public enum FramePhase
@@ -105,7 +106,7 @@ namespace TARS.Core
             }
         }
 
-        private static readonly Steps<IFixedStep>[] _fixed = { new Steps<IFixedStep>(), new Steps<IFixedStep>(), new Steps<IFixedStep>(), new Steps<IFixedStep>() };
+        private static readonly Steps<IFixedStep>[] _fixed = { new Steps<IFixedStep>(), new Steps<IFixedStep>(), new Steps<IFixedStep>(), new Steps<IFixedStep>(), new Steps<IFixedStep>() };
         private static readonly Steps<IFrameStep>[] _frame = { new Steps<IFrameStep>(), new Steps<IFrameStep>() };
         private static GravityFrame _gravity = GravityFrame.From(Vector3.zero, Vector3.up);
 

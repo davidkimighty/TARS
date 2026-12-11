@@ -2,13 +2,15 @@
   "name": "com.davidkimighty.tars",
   "version": "0.2.0",
   "displayName": "TARS",
-  "description": "Procedural leg locomotion, active ragdolls, physics characters and soft bodies.",
+  "description": "Procedural leg locomotion, active ragdolls, physics characters, soft bodies, ropes and chains.",
   "unity": "6000.5",
   "keywords": [
     "procedural animation",
     "locomotion",
     "ik",
     "ragdoll",
+    "rope",
+    "chain",
     "physics"
   ],
   "author": {
@@ -41,6 +43,11 @@
       "displayName": "Physics Playground",
       "description": "One course for every character type. Drive a single rigidbody character over stairs, a tall step, ramps, a seesaw and a moving platform, crouch through a low tunnel, push crates and get knocked down by a spinning bar. Soft bodies drop and stand, topple and get up, hop, launch into a crate, and follow a route through a narrow gap and under a low ceiling. Every body walks on two procedural legs that turn into ragdolls when it loses balance, and carries two ragdoll arms. Press Tab to take control of any character. Requires Input System and URP.",
       "path": "Samples~/PhysicsPlayground"
+    },
+    {
+      "displayName": "Rope",
+      "description": "Burst particle ropes and chains: hanging rope, cable and chain, a slack line on a moving post, a 200 kg crate and a wrecking ball on chains, ropes draped over pegs, a roller, a table edge and a mesh collider, a winch, a rope that breaks under load with a tension gauge, and two crates towed over a ledge. Requires URP.",
+      "path": "Samples~/Rope"
     }
   ]
 }
